@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Rock Ladder - tiny crawler game</title>
+<style>body{margin:0;background:#1b1410;overflow:hidden;font-family:monospace;color:#fff}canvas{display:block}
+#hud{position:fixed;left:12px;top:10px;font-size:16px;text-shadow:2px 2px #000}
+#msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;text-align:center;pointer-events:none;text-shadow:3px 3px #000}#pad{position:fixed;bottom:14px;left:0;right:0;display:flex;justify-content:space-between;padding:0 14px;pointer-events:none;user-select:none;-webkit-user-select:none}#pad div{display:flex;gap:10px}#pad button{pointer-events:auto;width:72px;height:72px;border-radius:16px;border:2px solid #fff8;background:#0006;color:#fff;font-size:28px;touch-action:none}</style></head>
+<body><canvas id="c"></canvas><div id="hud"></div><div id="msg"></div><div id="pad"><div><button data-k="ArrowUp">⤴</button><button data-k="ArrowDown">⤵</button></div><div><button data-k="r">↻</button><button data-k="ArrowLeft">◀</button><button data-k="ArrowRight">▶</button></div></div>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d');
+function rs(){c.width=innerWidth;c.height=innerHeight}rs();onresize=rs;
+let seed=1;function rnd(){seed=(seed*16807)%2147483647;return seed/2147483647}
+const STEP=6,N=6000;let H=[];
+function genTerrain(){seed=Math.floor(Math.random()*1e6)+1;H=[];let rocks=[];
+ for(let i=0;i<N;i++){const d=i/N;let h=Math.sin(i*0.01)*40+Math.sin(i*0.031+1)*25*(0.5+d)+Math.sin(i*0.003)*120;
+  H.push(h)}
+ // drop boulders, getting gnarlier the further you go
+ for(let k=0;k<420;k++){const ci=40+Math.floor(rnd()*(N-60));const d=ci/N;const w=4+Math.floor(rnd()*(6+d*8));const ht=(6+rnd()*(14+d*70));
+  for(let j=-w;j<=w;j++){const t=j/w;const i=ci+j;if(i<0||i>=N)continue;H[i]+=ht*Math.sqrt(Math.max(0,1-t*t))}}
+ for(let i=0;i<40;i++)H[i]=H[40]}
+function ground(px){const f=px/STEP;let i=Math.floor(f);if(i<0)i=0;if(i>=N-1)return H[N-1];const t=f-i;return 400-(H[i]*(1-t)+H[i+1]*t)}
+function slope(px){return (ground(px+2)-ground(px-2))/4}
+let P,cons,keys={},state,cam,best=+localStorage.rlBest||0,flipT,t0;
+function pt(x,y,m){return{x,y,ox:x,oy:y,m}}
+function reset(){genTerrain();const gx=120,gy=ground(120)-60;
+ P=[pt(gx-28,gy+22,1),pt(gx+28,gy+22,1),pt(gx-24,gy-4,2),pt(gx+24,gy-4,2)];// rear wheel, front wheel, chassis rear, chassis front
+ const L=(a,b,k)=>({a,b,k,r:Math.hypot(P[a].x-P[b].x,P[a].y-P[b].y)});
+ cons=[L(2,3,1),L(0,1,1),L(0,2,0.12),L(1,3,0.12),L(0,3,0.5),L(1,2,0.5)];
+ state='play';flipT=0;cam=0;t0=performance.now()}
+const R=13;
+function phys(dt){const thr=(keys.ArrowRight||keys.d?1:0)-(keys.ArrowLeft||keys.a?1:0);const lean=(keys.ArrowUp||keys.w?1:0)-(keys.ArrowDown||keys.s?1:0);
+ for(const p of P){const vx=(p.x-p.ox)*0.995,vy=(p.y-p.oy)*0.995;p.ox=p.x;p.oy=p.y;p.x+=vx;p.y+=vy+0.25}
+ // lean: push chassis ends opposite ways
+ if(state==='play'&&lean){const a=P[2],b=P[3];const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy);const nx=-dy/l*0.18*lean,ny=dx/l*0.18*lean;a.x+=nx;a.y+=ny;b.x-=nx;b.y-=ny}
+ for(let it=0;it<8;it++){
+  for(const s of cons){const a=P[s.a],b=P[s.b];const dx=b.x-a.x,dy=b.y-a.y,l=Math.hypot(dx,dy)||1;const df=(l-s.r)/l*s.k;const wa=b.m/(a.m+b.m),wb=a.m/(a.m+b.m);
+   a.x+=dx*df*wa;a.y+=dy*df*wa;b.x-=dx*df*wb;b.y-=dy*df*wb}
+  for(let i=0;i<4;i++){const p=P[i];const r=i<2?R:6;const g=ground(p.x);if(p.y>g-r-1.5){
+    const sl=slope(p.x);const nl=Math.hypot(1,sl);const nx=sl/nl,ny=-1/nl;// normal pointing up
+    const pen=Math.max(0,p.y-(g-r));p.x+=nx*pen*1;p.y+=ny*pen*1;
+    if(it===7){const tx=-ny,ty=nx;// tangent (forward along ground)
+     let vx=p.x-p.ox,vy=p.y-p.oy;let vt=vx*tx+vy*ty;
+     if(i<2){const want=state==='play'?thr*2.6:0;const grip=thr?0.5:0.2;const nv=vt+(want-vt)*grip;p.ox-=tx*(nv-vt);p.oy-=ty*(nv-vt)}
+     else{p.ox+= (vt*0.3)*tx;p.oy+=(vt*0.3)*ty}}}}}
+}
+let spark=[];
+function frame(){phys();const ch=P[2],cf=P[3];const ang=Math.atan2(cf.y-ch.y,cf.x-ch.x);
+ const dist=Math.max(0,Math.floor((P[0].x-120)/20));
+ if(state==='play'){if(Math.cos(ang)<-0.1||Math.abs(ang)>2.2)flipT++;else flipT=0;
+  if(flipT>90){state='over';if(dist>best){best=dist;localStorage.rlBest=best}}
+  if(P[1].x>(N-30)*STEP){state='win';if(dist>best){best=dist;localStorage.rlBest=best}}}
+ cam+=((P[2].x-c.width*0.35)-cam)*0.1;const camY=(P[2].y-c.height*0.55);
+ // sky
+ const g=x.createLinearGradient(0,0,0,c.height);g.addColorStop(0,'#f6a85b');g.addColorStop(1,'#7a3b2e');x.fillStyle=g;x.fillRect(0,0,c.width,c.height);
+ x.fillStyle='#5a2a22';x.beginPath();x.moveTo(0,c.height);for(let sx=0;sx<=c.width;sx+=20){x.lineTo(sx,c.height*0.55+Math.sin((sx+cam*0.3)*0.004)*60-camY*0.2)}x.lineTo(c.width,c.height);x.fill();
+ x.save();x.translate(-cam,-camY);
+ x.fillStyle='#8b5a3c';x.strokeStyle='#c98b5e';x.lineWidth=3;x.beginPath();const s0=Math.max(0,Math.floor(cam/STEP)-2),s1=Math.min(N-1,s0+Math.ceil(c.width/STEP)+4);
+ x.moveTo(s0*STEP,camY+c.height+200);for(let i=s0;i<=s1;i++)x.lineTo(i*STEP,ground(i*STEP));x.lineTo(s1*STEP,camY+c.height+200);x.fill();
+ x.beginPath();for(let i=s0;i<=s1;i++)x.lineTo(i*STEP,ground(i*STEP));x.stroke();
+ // distance flags
+ for(let m=Math.ceil(cam/2000)*2000;m<cam+c.width;m+=2000){const fx=m+120;x.fillStyle='#fff';x.fillRect(fx,ground(fx)-50,3,50);x.fillStyle='#3de07a';x.fillRect(fx+3,ground(fx)-50,22,14);x.fillStyle='#000';x.font='10px monospace';x.fillText(m/20+'m',fx+4,ground(fx)-39)}
+ // suspension links
+ x.strokeStyle='#ddd';x.lineWidth=4;for(const [a,b] of [[0,2],[1,3]]){x.beginPath();x.moveTo(P[a].x,P[a].y);x.lineTo(P[b].x,P[b].y);x.stroke()}
+ // body
+ x.save();x.translate((ch.x+cf.x)/2,(ch.y+cf.y)/2);x.rotate(ang);
+ x.fillStyle='#e8402a';x.fillRect(-34,-22,68,16);x.fillStyle='#ffcf33';x.fillRect(-12,-36,30,15);x.fillStyle='#9fd8ff';x.fillRect(-6,-33,20,9);
+ x.fillStyle='#222';x.fillRect(-30,-8,60,6);x.fillStyle='#fff8b0';x.fillRect(30,-20,5,6);
+ // tiny driver bot head
+ x.fillStyle='#ccc';x.fillRect(-2,-31,8,7);x.fillStyle='#0ff';x.fillRect(0,-29,2,2);x.fillRect(3,-29,2,2);
+ x.restore();
+ for(let i=0;i<2;i++){const p=P[i];x.save();x.translate(p.x,p.y);x.rotate(p.x/R);x.fillStyle='#111';x.beginPath();x.arc(0,0,R,0,7);x.fill();
+  x.strokeStyle='#444';x.lineWidth=3;for(let k=0;k<8;k++){x.beginPath();x.arc(0,0,R-1,k*0.785,k*0.785+0.3);x.stroke()}
+  x.fillStyle='#bbb';x.beginPath();x.arc(0,0,5,0,7);x.fill();x.restore()}
+ x.restore();
+ document.getElementById('hud').innerHTML='ROCK LADDER &nbsp; '+dist+' m &nbsp; best '+best+' m<br><small>→/D gas · ←/A reverse · ↑↓/W S lean · R restart</small>';
+ document.getElementById('msg').innerHTML=state==='over'?'ROLLED IT 🙃<br>'+dist+' m<br><small>press R</small>':state==='win'?'YOU CLEARED THE WHOLE TRAIL<br><small>press R</small>':(flipT>20?'on its lid... '+Math.ceil((90-flipT)/60)+'':'');
+ requestAnimationFrame(frame)}
+onkeydown=e=>{keys[e.key]=1;if(e.key==='r'||e.key==='R')reset()};onkeyup=e=>{keys[e.key]=0};
+document.querySelectorAll('#pad button').forEach(b=>{const k=b.dataset.k;const on=e=>{e.preventDefault();if(k==='r'){reset();return}keys[k]=1};const off=e=>{e.preventDefault();keys[k]=0};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off)});
+c.addEventListener('pointerdown',()=>{if(state!=='play')reset()});
+reset();frame();
+</script></body></html>
