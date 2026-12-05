@@ -1,0 +1,95 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Bolt Pet</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#1b1d2a;color:#e8e8f0;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:14px 0 2px;letter-spacing:2px}#sub{opacity:.6;font-size:13px;margin-bottom:8px}
+canvas{background:#262a3d;border-radius:16px;box-shadow:0 6px 30px #0008}
+.bars{display:grid;grid-template-columns:70px 220px 40px;gap:6px 8px;align-items:center;margin:12px}
+.bar{height:12px;background:#333a55;border-radius:6px;overflow:hidden}.bar i{display:block;height:100%;transition:width .3s}
+.btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;max-width:480px}
+button{background:#3b4370;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer}
+button:hover{background:#5260a8}#msg{height:22px;margin:10px;color:#ffd36e}
+#lvl{opacity:.75;font-size:13px}
+</style></head><body>
+<h1>BOLT PET</h1><div id="sub">a lil desk bot that lives in your browser. keep it charged, oiled, and entertained.</div>
+<canvas id="c" width="360" height="300"></canvas>
+<div class="bars">
+<span>Battery</span><div class="bar"><i id="b0" style="background:#6ee07a"></i></div><span id="v0"></span>
+<span>Oil</span><div class="bar"><i id="b1" style="background:#e0b46e"></i></div><span id="v1"></span>
+<span>Fun</span><div class="bar"><i id="b2" style="background:#6ec8e0"></i></div><span id="v2"></span>
+<span>Clean</span><div class="bar"><i id="b3" style="background:#c46ee0"></i></div><span id="v3"></span>
+</div>
+<div class="btns">
+<button onclick="act('charge')">🔌 Charge</button><button onclick="act('oil')">🛢️ Oil</button>
+<button onclick="act('play')">🎾 Play fetch</button><button onclick="act('clean')">🧽 Dust off</button>
+<button onclick="act('upgrade')">⚙️ Upgrade</button><button onclick="reset()">↺ New bot</button>
+</div><div id="msg"></div><div id="lvl"></div>
+<script>
+const K='boltpet_v1';const now=()=>Date.now();
+let s=JSON.parse(localStorage.getItem(K)||'null')||fresh();
+function fresh(){return{bat:80,oil:80,fun:80,clean:80,xp:0,lvl:1,born:now(),last:now(),name:['Bolt','Sprocket','Widget','Nubs','Clank','Pip'][Math.random()*6|0]}}
+// decay while away (per minute), capped at 8h
+{const m=Math.min((now()-s.last)/60000,480);s.bat-=m*.12;s.oil-=m*.08;s.fun-=m*.15;s.clean-=m*.06;clampAll();}
+function clampAll(){for(const k of['bat','oil','fun','clean'])s[k]=Math.max(0,Math.min(100,s[k]))}
+let anim=null,animT=0,blink=0,msgT=0,spark=[];
+const lines={charge:["mmm electrons","bzzzt that hits","100% vibes incoming"],oil:["joints feel buttery","squeak-free era","*happy whirr*"],
+play:["FETCH!! again again","i got the bolt!!","zoom zoom"],clean:["sparkly now","dust bunny evicted","shiny chassis unlocked"],
+tired:["zzz... low batt...","need. juice.","*sad beep*"],nope:["already full lol","i'm good fr","nah im stuffed"]};
+function say(t){document.getElementById('msg').textContent=s.name+': '+t;msgT=180}
+function pick(a){return a[Math.random()*a.length|0]}
+function act(a){
+ if(a==='upgrade'){if(s.xp>=s.lvl*30){s.xp-=s.lvl*30;s.lvl++;say('LEVEL '+s.lvl+'! new antenna who dis');anim='spin';animT=60;for(let i=0;i<30;i++)spark.push(P())}else say('need '+(s.lvl*30-s.xp)+' more xp');save();return}
+ const map={charge:'bat',oil:'oil',play:'fun',clean:'clean'};const k=map[a];
+ if(a==='play'&&s.bat<15){say(pick(lines.tired));return}
+ if(s[k]>95){say(pick(lines.nope));return}
+ s[k]+=a==='play'?25:30;if(a==='play'){s.bat-=8;s.clean-=6}if(a==='charge')s.fun-=3;
+ s.xp+=5;clampAll();say(pick(lines[a]));anim=a;animT=50;if(a==='clean')for(let i=0;i<12;i++)spark.push(P());save();
+}
+function P(){return{x:180+(Math.random()-.5)*120,y:150+(Math.random()-.5)*100,vx:(Math.random()-.5)*3,vy:-Math.random()*3,l:40}}
+function reset(){if(confirm('Retire this bot and build a new one?')){s=fresh();save();say('hello world. literally.')}}
+function save(){s.last=now();localStorage.setItem(K,JSON.stringify(s))}
+setInterval(()=>{s.bat-=.12;s.oil-=.08;s.fun-=.15;s.clean-=.06;clampAll();save()},60000);
+const c=document.getElementById('c'),g=c.getContext('2d');let t=0;
+function mood(){const avg=(s.bat+s.oil+s.fun+s.clean)/4;return s.bat<10?'dead':avg>70?'happy':avg>40?'meh':'sad'}
+function draw(){t++;g.clearRect(0,0,360,300);
+ g.fillStyle='#1f2233';g.fillRect(0,240,360,60);g.fillStyle='#3a3f5c';g.fillRect(0,238,360,4);
+ const m=mood();let bob=m==='dead'?0:Math.sin(t/20)*3,x=180,y=150+bob,rot=0;
+ if(anim==='play'){x=180+Math.sin(animT/5)*60}if(anim==='spin'){rot=animT/60*Math.PI*2}if(anim==='oil')y+=Math.sin(animT)*2;
+ // ball
+ if(anim==='play'){g.fillStyle='#ffd36e';g.beginPath();g.arc(180-Math.sin(animT/5)*90,225-Math.abs(Math.sin(animT/4))*50,8,0,7);g.fill()}
+ // cable
+ if(anim==='charge'){g.strokeStyle='#ffd36e';g.lineWidth=3;g.beginPath();g.moveTo(0,200);g.bezierCurveTo(80,260,120,200,x-40,y+40);g.stroke()}
+ g.save();g.translate(x,y);g.rotate(rot);
+ // treads
+ g.fillStyle='#2b2b2b';g.beginPath();g.roundRect(-60,55,120,30,15);g.fill();g.fillStyle='#555';for(let i=-45;i<=45;i+=18){g.beginPath();g.arc(i+(t*(anim==='play'?2:.3))%18-9,70,6,0,7);g.fill()}
+ // body
+ const dirt=1-s.clean/100;g.fillStyle='#d6dbe8';g.beginPath();g.roundRect(-50,-10,100,68,14);g.fill();
+ g.fillStyle='rgba(110,80,50,'+dirt*.6+')';for(let i=0;i<8;i++){g.beginPath();g.arc(-40+i*12,10+((i*37)%40),4+dirt*5,0,7);g.fill()}
+ // battery gauge on chest
+ g.fillStyle='#333';g.fillRect(-20,28,40,14);g.fillStyle=s.bat>30?'#6ee07a':'#e06e6e';g.fillRect(-18,30,36*s.bat/100,10);
+ // neck
+ g.fillStyle='#888';g.fillRect(-6,-22,12,14);
+ // head
+ const tilt=(s.oil<30?Math.sin(t/7)*.06:0)+(m==='sad'?.12:0);g.save();g.rotate(tilt);
+ g.fillStyle='#e8ecf6';g.beginPath();g.roundRect(-55,-95,110,75,18);g.fill();
+ g.fillStyle='#14161f';g.beginPath();g.roundRect(-45,-85,90,55,12);g.fill();
+ // antennas per level
+ for(let i=0;i<Math.min(s.lvl,5);i++){const ax=-30+i*15;g.strokeStyle='#aaa';g.lineWidth=2;g.beginPath();g.moveTo(ax,-95);g.lineTo(ax+Math.sin(t/15+i)*4,-115-i*3);g.stroke();g.fillStyle=['#e06e6e','#6ee07a','#6ec8e0','#ffd36e','#c46ee0'][i];g.beginPath();g.arc(ax+Math.sin(t/15+i)*4,-115-i*3,4,0,7);g.fill()}
+ // eyes
+ blink=(t%200<6)?1:0;g.fillStyle=m==='dead'?'#555':m==='happy'?'#6ef0ff':m==='meh'?'#9ad':'#6a8ab0';
+ const eh=blink||m==='dead'?3:16;
+ if(m==='happy'&&!blink){g.lineWidth=5;g.strokeStyle=g.fillStyle;for(const ex of[-20,20]){g.beginPath();g.arc(ex,-52,10,Math.PI*1.1,Math.PI*1.9);g.stroke()}}
+ else for(const ex of[-20,20]){g.fillRect(ex-7,-60-eh/2+8,14,eh)}
+ if(m==='sad'){g.fillRect(-14,-40,28,3)}
+ if(m==='dead'){g.fillStyle='#e06e6e';g.font='bold 14px monospace';g.fillText('LOW BATT',-34,-38)}
+ g.restore();g.restore();
+ // oil squeak
+ if(s.oil<30&&t%90<30){g.fillStyle='#e0b46e';g.font='bold 16px sans-serif';g.fillText('*squeak*',230,110)}
+ if(s.fun<25&&t%160<60){g.fillStyle='#9ad';g.font='14px sans-serif';g.fillText('so bored...',40,60)}
+ spark=spark.filter(p=>p.l-->0);for(const p of spark){p.x+=p.vx;p.y+=p.vy;p.vy+=.08;g.fillStyle='rgba(255,230,120,'+p.l/40+')';g.fillRect(p.x,p.y,4,4)}
+ if(animT>0&&--animT===0)anim=null;if(msgT>0&&--msgT===0)document.getElementById('msg').textContent='';
+ const st=[s.bat,s.oil,s.fun,s.clean];st.forEach((v,i)=>{document.getElementById('b'+i).style.width=v+'%';document.getElementById('v'+i).textContent=Math.round(v)});
+ const age=Math.floor((now()-s.born)/3600000);document.getElementById('lvl').textContent=s.name+' · lvl '+s.lvl+' · xp '+s.xp+'/'+s.lvl*30+' · age '+age+'h';
+ requestAnimationFrame(draw)}
+draw();say(['back online. missed u','oh hey','systems nominal'][Math.random()*3|0]);
+</script></body></html>
