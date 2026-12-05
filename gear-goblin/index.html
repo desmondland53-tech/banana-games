@@ -1,0 +1,73 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Gear Goblin - crawler gearing calculator</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{margin:0;background:#15120f;color:#f3e9dc;font-family:system-ui,sans-serif}
+.wrap{max-width:900px;margin:auto;padding:18px}
+h1{margin:0;font-size:30px;color:#ffb347}h1 small{font-size:14px;color:#aa9;display:block}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:16px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.card{background:#231d18;border:2px solid #3a2f26;border-radius:14px;padding:14px}
+label{display:flex;justify-content:space-between;align-items:center;margin:7px 0;font-size:14px}
+input,select{width:90px;background:#15120f;color:#fff;border:1px solid #554;border-radius:6px;padding:4px}
+.big{font-size:34px;font-weight:800;color:#7dff9a}.mid{font-size:20px;font-weight:700}
+.row{display:flex;justify-content:space-between;margin:6px 0}
+canvas{width:100%;background:#1b1612;border-radius:10px;margin-top:8px}
+.verdict{margin-top:10px;padding:10px;border-radius:10px;background:#2f261e;font-weight:600}
+button{background:#ffb347;border:0;border-radius:8px;padding:6px 10px;font-weight:700;cursor:pointer;margin:3px}
+</style></head><body><div class="wrap">
+<h1>⚙️ Gear Goblin<small>quick RC crawler gearing + speed calculator (numbers are estimates, not gospel)</small></h1>
+<div class="card" style="margin-top:12px">Example setups (made-up ballpark numbers):
+<button data-p="mini">1/24 mini</button><button data-p="tenth">1/10 crawler</button><button data-p="sixth">1/6 big boi</button><button data-p="brushless">mini brushless swap</button></div>
+<div class="grid">
+<div class="card">
+<label>Motor kV (RPM/volt)<input id="kv" type="number" value="1800"></label>
+<label>Battery<select id="cells"><option value="1">1S (3.7V)</option><option value="2" selected>2S (7.4V)</option><option value="3">3S (11.1V)</option><option value="4">4S (14.8V)</option></select></label>
+<label>Pinion teeth<input id="pin" type="number" value="11"></label>
+<label>Spur teeth<input id="spur" type="number" value="87"></label>
+<label>Transmission ratio<input id="tr" type="number" step="0.01" value="2.7"></label>
+<label>Axle / portal ratio<input id="ax" type="number" step="0.01" value="3.2"></label>
+<label>Tire diameter (mm)<input id="tire" type="number" value="120"></label>
+<label>Load fudge (% of no-load RPM)<input id="eff" type="number" value="80"></label>
+</div>
+<div class="card">
+<div class="row"><span>Final drive ratio</span><span class="mid" id="fdr"></span></div>
+<div class="row"><span>Top speed</span><span class="big" id="top"></span></div>
+<div class="row"><span>&nbsp;</span><span id="topk"></span></div>
+<div class="row"><span>Crawl speed @ 10% throttle</span><span class="mid" id="crawl"></span></div>
+<div class="row"><span>Wheel RPM (full send)</span><span class="mid" id="wrpm"></span></div>
+<div class="row"><span>Tire turns per foot @10%</span><span id="tpf"></span></div>
+<div class="verdict" id="verdict"></div>
+<canvas id="cv" width="800" height="200"></canvas>
+</div></div>
+<p style="color:#776;font-size:12px">Top speed = kV × volts × load% ÷ FDR × tire circumference. FDR = (spur ÷ pinion) × trans × axle. Real life varies with motor heat, tire squish and how brave you are.</p>
+</div><script>
+const $=id=>document.getElementById(id);const ids=['kv','cells','pin','spur','tr','ax','tire','eff'];
+const presets={mini:{kv:3000,cells:2,pin:11,spur:56,tr:3.0,ax:3.4,tire:58,eff:75},
+tenth:{kv:1800,cells:2,pin:11,spur:87,tr:2.7,ax:3.2,tire:120,eff:80},
+sixth:{kv:1400,cells:3,pin:12,spur:83,tr:2.9,ax:3.4,tire:200,eff:80},
+brushless:{kv:6000,cells:2,pin:12,spur:56,tr:3.0,ax:3.4,tire:58,eff:75}};
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=presets[b.dataset.p];for(const k in p)$(k).value=p[k];calc()});
+let wheelRps=0;
+function calc(){const v=k=>parseFloat($(k).value)||0;
+ const volts=v('cells')*3.7,rpm=v('kv')*volts*v('eff')/100;const fdr=(v('spur')/Math.max(1,v('pin')))*v('tr')*v('ax');
+ const wr=rpm/fdr;const circ=Math.PI*v('tire')/1000;const ms=wr*circ/60;const mph=ms*2.23694,kmh=ms*3.6;
+ $('fdr').textContent=fdr.toFixed(1)+':1';$('top').textContent=mph.toFixed(1)+' mph';$('topk').textContent=kmh.toFixed(1)+' km/h';
+ const crawl=ms*0.1;$('crawl').textContent=(crawl*100).toFixed(0)+' cm/s';$('wrpm').textContent=Math.round(wr);
+ $('tpf').textContent=(0.3048/circ).toFixed(2)+' turns';
+ let msg;if(fdr>90)msg='🐌 Turbo snail. Insane crawl control, but you will die of old age on the trail.';
+ else if(fdr>45)msg='🪨 Proper crawler gearing. Smooth on the rocks, slow on the flats.';
+ else if(fdr>25)msg='🚙 Trail-ready middle ground. Crawls OK, gets somewhere.';
+ else msg='🚀 Basher speed. Fun in a parking lot, sketchy on a rock ladder.';
+ if(mph>25)msg+=' (Also that\'s fast for a crawler, watch your diffs.)';
+ $('verdict').textContent=msg;wheelRps=wr/60*0.1;}
+ids.forEach(i=>$(i).oninput=calc);calc();
+const cv=$('cv'),x=cv.getContext('2d');let ang=0,off=0,last=performance.now();
+function draw(t){const dt=(t-last)/1000;last=t;ang+=wheelRps*2*Math.PI*dt;off+=wheelRps*Math.PI*90*dt;
+ x.clearRect(0,0,800,200);x.fillStyle='#4a3626';x.fillRect(0,160,800,40);
+ for(let i=-1;i<12;i++){const rx=((i*90-off)%990+990)%990-90;x.fillStyle='#6b5240';x.beginPath();x.ellipse(rx,162,22,10,0,Math.PI,0);x.fill()}
+ x.fillStyle='#aaa';x.font='14px system-ui';x.fillText('wheel @ 10% throttle',10,20);
+ x.save();x.translate(400,115);x.rotate(ang);x.fillStyle='#111';x.beginPath();x.arc(0,0,45,0,7);x.fill();
+ x.fillStyle='#333';for(let k=0;k<12;k++){x.save();x.rotate(k*Math.PI/6);x.fillRect(38,-6,10,12);x.restore()}
+ x.fillStyle='#ffb347';x.beginPath();x.arc(0,0,20,0,7);x.fill();x.fillStyle='#15120f';for(let k=0;k<5;k++){x.save();x.rotate(k*1.2566);x.fillRect(6,-3,12,6);x.restore()}
+ x.restore();requestAnimationFrame(draw)}requestAnimationFrame(draw);
+</script></body></html>
