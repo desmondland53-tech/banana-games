@@ -1,0 +1,75 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Bot Cards</title>
+<style>body{margin:0;background:radial-gradient(#2a2340,#110d1c);min-height:100vh;color:#eee;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:14px 0 0;letter-spacing:3px}h1 b{color:#ffd23f}p{opacity:.65;margin:4px 0 10px;font-size:13px}
+#row{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}canvas{border-radius:16px;box-shadow:0 10px 30px #000a;cursor:pointer;transition:transform .15s}canvas:hover{transform:translateY(-4px) rotate(-1deg)}
+#ctl{margin:12px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;background:#ffd23f;color:#111}button.s{background:#7fd1ff}
+#col{display:flex;gap:6px;flex-wrap:wrap;max-width:900px;justify-content:center;margin-bottom:20px}#col canvas{width:90px;border-radius:7px}
+input{padding:8px;border-radius:8px;border:0;width:130px}</style></head><body>
+<h1>BOT <b>CARDS</b></h1><p>Rip a pack, get 3 random robots. Click a card to keep it. Rarer bots get shiny frames.</p>
+<div id="row"></div>
+<div id="ctl"><button id="pack">🎁 Rip a pack</button><input id="seed" placeholder="or type a name/seed"><button class="s" id="mk">Make bot</button><button class="s" id="dl">⬇ Save last kept card as PNG</button><button class="s" id="clr">Clear collection</button></div>
+<div id="col"></div><p id="cc"></p>
+<script>
+function rng(s){let h=1779033703^s.length;for(let i=0;i<s.length;i++){h=Math.imul(h^s.charCodeAt(i),3432918353);h=h<<13|h>>>19}return()=>{h=Math.imul(h^h>>>16,2246822507);h=Math.imul(h^h>>>13,3266489909);return((h^=h>>>16)>>>0)/4294967296}}
+const PRE=["Bolt","Gear","Rusty","Turbo","Sprocket","Mega","Tiny","Captain","Crank","Zap","Doctor","Wobble","Chrome","Nitro","Fuzzy","Sir"],SUF=["tron","bot","o-matic","zilla","inator","X","9000","bit","oid","ster","max","ling"],
+TYPES=[["Crawler","#e8833a"],["Spark","#ffd23f"],["Frost","#7fd1ff"],["Junk","#9aa36b"],["Glitch","#c49bff"],["Blaze","#ff5050"]],
+MOVES=["Wheelie Slam","Bolt Toss","Oil Slick","Static Hug","Laser Blink","Tread Stomp","Firmware Update","Spin Cycle","Rock Climb","Beep Barrage","Turbo Nap","Magnet Yoink","Sock Launcher","Overclock"],
+QUIRKS=["Afraid of vacuums.","Collects shiny screws.","Only speaks in beeps on Tuesdays.","Thinks it's a toaster.","Can climb 45° rocks.","Runs on one AA and pure vibes.","Loves rainy days. Rusts anyway.","Has never lost a staring contest.","Hums elevator music.","Wants to be a lamp when it grows up."],
+RAR=[["Common",1,"#8a8f9c"],["Rare",.35,"#4fa8ff"],["Epic",.12,"#c46bff"],["Legendary",.03,"#ffcf3f"]];
+function mkBot(seed){const r=rng(seed),p=a=>a[Math.floor(r()*a.length)];let ra=0;const q=r();if(q<.03)ra=3;else if(q<.12)ra=2;else if(q<.35)ra=1;
+ const t=p(TYPES),m1=p(MOVES);let m2=p(MOVES);while(m2==m1)m2=p(MOVES);
+ return{seed,name:p(PRE)+" "+p(PRE).toLowerCase().replace(/^./,c=>c.toUpperCase())+p(SUF),type:t,rar:ra,hp:40+Math.floor(r()*60)+ra*15,atk:[10+Math.floor(r()*40)+ra*8,10+Math.floor(r()*60)+ra*10],moves:[m1,m2],quirk:p(QUIRKS),
+  body:Math.floor(r()*3),head:Math.floor(r()*3),legs:Math.floor(r()*3),eyes:Math.floor(r()*4),ant:Math.floor(r()*3),hue:Math.floor(r()*360),no:1+Math.floor(r()*999)}}
+function rr(x,X,Y,w,h,rad){x.beginPath();x.roundRect(X,Y,w,h,rad);x.fill()}
+function draw(b,cv,t=0){const x=cv.getContext('2d'),W=cv.width=260,H=cv.height=370,R=RAR[b.rar],tc=b.type[1];
+ // frame
+ if(b.rar>=2){const g=x.createLinearGradient(0,0,W,H);for(let i=0;i<6;i++)g.addColorStop(i/5,'hsl('+((i*60+t*60)%360)+',90%,'+(b.rar==3?65:60)+'%)');x.fillStyle=g}else x.fillStyle=R[2];rr(x,0,0,W,H,16);
+ x.fillStyle='#1b1726';rr(x,8,8,W-16,H-16,11);
+ x.fillStyle=tc;x.font='bold 17px system-ui';x.fillText(b.name,18,32);x.fillStyle='#fff';x.font='bold 13px system-ui';x.textAlign='right';x.fillText(b.hp+' HP',W-18,31);x.textAlign='left';
+ // art box
+ const bg=x.createLinearGradient(0,44,0,200);bg.addColorStop(0,'hsl('+b.hue+',45%,32%)');bg.addColorStop(1,'hsl('+(b.hue+40)+',40%,16%)');x.fillStyle=bg;x.fillRect(18,42,W-36,160);
+ x.strokeStyle=tc;x.lineWidth=2;x.strokeRect(18,42,W-36,160);
+ x.save();x.beginPath();x.rect(18,42,W-36,160);x.clip();
+ for(let i=0;i<14;i++){x.fillStyle='rgba(255,255,255,.08)';x.beginPath();x.arc(30+((i*53+b.no)%200),50+((i*37)%150),2+(i%3),0,7);x.fill()}
+ const cx=W/2,gy=188,col='hsl('+b.hue+',70%,58%)',dark='hsl('+b.hue+',50%,35%)';
+ x.fillStyle='#0005';x.beginPath();x.ellipse(cx,gy+4,55,7,0,0,7);x.fill();
+ // legs
+ x.fillStyle='#333';if(b.legs==0){rr(x,cx-50,gy-22,100,24,10);x.fillStyle='#666';for(let i=0;i<6;i++){x.beginPath();x.arc(cx-38+i*15,gy-10,5,0,7);x.fill()}}
+ else if(b.legs==1){x.fillRect(cx-28,gy-30,10,30);x.fillRect(cx+18,gy-30,10,30);x.fillStyle=dark;rr(x,cx-34,gy-6,22,8,3);rr(x,cx+12,gy-6,22,8,3)}
+ else{x.fillStyle='#444';x.fillRect(cx-4,gy-34,8,24);x.fillStyle='#222';x.beginPath();x.arc(cx,gy-10,11,0,7);x.fill();x.fillStyle='#888';x.beginPath();x.arc(cx,gy-10,4,0,7);x.fill()}
+ // body
+ const by=gy-(b.legs==0?22:b.legs==1?30:32);x.fillStyle=col;
+ if(b.body==0)rr(x,cx-38,by-58,76,58,10);else if(b.body==1){x.beginPath();x.ellipse(cx,by-30,40,32,0,0,7);x.fill()}else{x.beginPath();x.moveTo(cx-42,by);x.lineTo(cx+42,by);x.lineTo(cx+30,by-58);x.lineTo(cx-30,by-58);x.fill()}
+ x.fillStyle=dark;rr(x,cx-16,by-40,32,20,4);x.fillStyle=tc;for(let i=0;i<3;i++){x.fillRect(cx-11+i*9,by-35,5,10)}
+ // arms
+ x.strokeStyle=dark;x.lineWidth=7;x.lineCap='round';x.beginPath();x.moveTo(cx-38,by-40);x.lineTo(cx-56,by-20);x.moveTo(cx+38,by-40);x.lineTo(cx+56,by-58);x.stroke();
+ x.fillStyle='#bbb';x.beginPath();x.arc(cx-57,by-18,6,0,7);x.arc(cx+57,by-60,6,0,7);x.fill();
+ // head
+ const hy=by-60;x.fillStyle=col;if(b.head==0)rr(x,cx-30,hy-42,60,40,8);else if(b.head==1){x.beginPath();x.arc(cx,hy-20,26,0,7);x.fill()}else rr(x,cx-36,hy-34,72,32,16);
+ x.fillStyle='#111';rr(x,cx-22,hy-34,44,22,6);x.fillStyle=tc;const ey=hy-23;
+ if(b.eyes==0){x.beginPath();x.arc(cx-9,ey,4,0,7);x.arc(cx+9,ey,4,0,7);x.fill()}else if(b.eyes==1)x.fillRect(cx-18,ey-2,36,4);else if(b.eyes==2){x.beginPath();x.arc(cx,ey,7,0,7);x.fill()}else{x.font='bold 12px monospace';x.textAlign='center';x.fillText('^ ^',cx,ey+4);x.textAlign='left'}
+ // antenna
+ x.strokeStyle='#ccc';x.lineWidth=2;const ay=b.head==1?hy-46:hy-42;
+ if(b.ant==0){x.beginPath();x.moveTo(cx,ay);x.lineTo(cx,ay-16);x.stroke();x.fillStyle='#ff5050';x.beginPath();x.arc(cx,ay-18,4,0,7);x.fill()}
+ else if(b.ant==1){x.beginPath();x.moveTo(cx-10,ay);x.lineTo(cx-18,ay-14);x.moveTo(cx+10,ay);x.lineTo(cx+18,ay-14);x.stroke();x.fillStyle=tc;x.beginPath();x.arc(cx-18,ay-15,3,0,7);x.arc(cx+18,ay-15,3,0,7);x.fill()}
+ else{x.fillStyle='#ccc';x.fillRect(cx-3,ay-8,6,8);x.beginPath();x.arc(cx,ay-12,7,Math.PI,0);x.fill()}
+ x.restore();
+ // type + rarity
+ x.fillStyle=tc;rr(x,18,210,80,20,10);x.fillStyle='#111';x.font='bold 11px system-ui';x.fillText(b.type[0].toUpperCase()+' TYPE',26,224);
+ x.fillStyle=R[2];x.textAlign='right';x.fillText('★'.repeat(b.rar+1)+' '+R[0],W-18,224);x.textAlign='left';
+ // moves
+ b.moves.forEach((m,i)=>{const y=252+i*38;x.fillStyle='#ffffff10';rr(x,18,y-18,W-36,32,6);x.fillStyle='#fff';x.font='bold 14px system-ui';x.fillText(m,28,y+3);x.textAlign='right';x.font='bold 16px system-ui';x.fillStyle=tc;x.fillText(b.atk[i],W-28,y+4);x.textAlign='left'});
+ x.fillStyle='#ccc';x.font='italic 11px system-ui';x.fillText(b.quirk,20,335);
+ x.fillStyle='#777';x.font='10px system-ui';x.fillText('#'+String(b.no).padStart(3,'0')+' · seed '+b.seed.slice(0,14),20,352)}
+let shown=[],kept=JSON.parse(localStorage.botCards||'[]'),last=null;
+function show(bots){const row=document.getElementById('row');row.innerHTML='';shown=bots.map(b=>{const c=document.createElement('canvas');draw(b,c);c.title='Click to keep';
+ c.onclick=()=>{if(!kept.find(k=>k.seed==b.seed)){kept.push(b);localStorage.botCards=JSON.stringify(kept);last=b;col()}c.style.opacity=.5};row.appendChild(c);return[b,c]})}
+function col(){const el=document.getElementById('col');el.innerHTML='';kept.forEach(b=>{const c=document.createElement('canvas');draw(b,c);c.onclick=()=>{last=b;show([b])};el.appendChild(c)});
+ const n=[0,0,0,0];kept.forEach(b=>n[b.rar]++);document.getElementById('cc').textContent=kept.length?'Collection: '+kept.length+' bots — '+RAR.map((r,i)=>n[i]+' '+r[0]).join(', '):''}
+document.getElementById('pack').onclick=()=>show([0,1,2].map(()=>mkBot(Math.random().toString(36).slice(2))));
+document.getElementById('mk').onclick=()=>{const v=document.getElementById('seed').value.trim();if(v)show([mkBot(v)])};
+document.getElementById('dl').onclick=()=>{if(!last)return alert('Keep a card first!');const c=document.createElement('canvas');draw(last,c);const a=document.createElement('a');a.download=last.name.replace(/\s/g,'-')+'.png';a.href=c.toDataURL();a.click()};
+document.getElementById('clr').onclick=()=>{if(confirm('Clear your collection?')){kept=[];localStorage.botCards='[]';col()}};
+(function anim(){const t=performance.now()/1000;shown.forEach(([b,c])=>{if(b.rar>=2)draw(b,c,t)});requestAnimationFrame(anim)})();
+document.getElementById('pack').onclick();col();
+</script></body></html>
