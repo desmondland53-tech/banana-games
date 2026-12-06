@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Bot Band</title>
+<style>
+body{margin:0;background:#16121f;color:#eee;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center}
+h1{margin:12px 0 0;letter-spacing:2px}h1 b{color:#ff5fa2}#sub{opacity:.65;font-size:13px;margin-bottom:8px}
+canvas{background:#221a30;border-radius:12px;margin-bottom:10px}
+#grid{display:grid;grid-template-columns:90px repeat(16,26px);gap:3px;background:#221a30;padding:10px;border-radius:12px}
+.n{font-size:12px;display:flex;align-items:center;font-weight:700}
+.c{width:26px;height:26px;border-radius:5px;background:#33284a;cursor:pointer}.c.q{background:#3d3056}
+.c.on{box-shadow:0 0 8px currentColor}.c.p{outline:2px solid #fff}
+#ctl{margin:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:center}
+button{border:0;border-radius:8px;padding:8px 12px;font-weight:700;cursor:pointer;background:#ff5fa2;color:#16121f}
+button.s{background:#7fd1ff}input{accent-color:#ff5fa2}
+</style></head><body>
+<h1>BOT <b>BAND</b></h1><div id="sub">Click squares to make a beat. Each robot plays one part and jams when it hits.</div>
+<canvas id="cv" width="720" height="230"></canvas>
+<div id="grid"></div>
+<div id="ctl"><button id="play">▶ Play</button><button class="s" id="rnd">🎲 Random</button><button class="s" id="clr">Clear</button>
+<label>Tempo <input type="range" id="bpm" min="70" max="170" value="110"> <span id="bv">110</span></label>
+<label>Scale <select id="sc"><option value="0">Happy</option><option value="1">Spooky</option><option value="2">Chill</option></select></label>
+<button class="s" id="share">🔗 Copy beat link</button></div>
+<script>
+const T=[{n:"Kick Bot",col:"#ff5fa2"},{n:"Snare Bot",col:"#ffd23f"},{n:"Hat Bot",col:"#7dff9a"},{n:"Bass Bot",col:"#7fd1ff"},{n:"Lead Bot",col:"#c49bff"}];
+const SC=[[0,2,4,7,9,12],[0,3,5,6,7,10],[0,2,3,7,10,12]];
+let pat=T.map(()=>Array(16).fill(0)),step=-1,timer=null,ac,hit=T.map(()=>0);
+const g=document.getElementById('grid');
+function build(){g.innerHTML='';T.forEach((t,i)=>{const n=document.createElement('div');n.className='n';n.textContent=t.n;n.style.color=t.col;g.appendChild(n);
+ for(let s=0;s<16;s++){const c=document.createElement('div');c.className='c'+(s%4==0?' q':'');c.style.color=t.col;c.id='c'+i+'_'+s;
+  c.onclick=()=>{pat[i][s]=pat[i][s]?0:(i>=3?1+Math.floor(Math.random()*5):1);paint()};g.appendChild(c)}})}
+function paint(){T.forEach((t,i)=>{for(let s=0;s<16;s++){const c=document.getElementById('c'+i+'_'+s);c.classList.toggle('on',!!pat[i][s]);c.style.background=pat[i][s]?t.col:'';c.classList.toggle('p',s==step)}})}
+function noiseBuf(){const b=ac.createBuffer(1,ac.sampleRate*.3,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+let nb;
+function play(i,v,t){const o=ac.createGain();o.connect(ac.destination);
+ if(i==0){const s=ac.createOscillator();s.frequency.setValueAtTime(150,t);s.frequency.exponentialRampToValueAtTime(40,t+.15);o.gain.setValueAtTime(.9,t);o.gain.exponentialRampToValueAtTime(.001,t+.3);s.connect(o);s.start(t);s.stop(t+.3)}
+ else if(i==1||i==2){const s=ac.createBufferSource();s.buffer=nb;const f=ac.createBiquadFilter();f.type=i==1?'bandpass':'highpass';f.frequency.value=i==1?1800:7000;s.connect(f);f.connect(o);
+  o.gain.setValueAtTime(i==1?.6:.25,t);o.gain.exponentialRampToValueAtTime(.001,t+(i==1?.18:.05));s.start(t);s.stop(t+.2)}
+ else{const sc=SC[+document.getElementById('sc').value],semi=sc[(v-1)%sc.length]+(i==3?-24:0),f=220*Math.pow(2,semi/12);const s=ac.createOscillator();s.type=i==3?'sawtooth':'square';s.frequency.value=f;
+  const lp=ac.createBiquadFilter();lp.frequency.value=i==3?600:2500;s.connect(lp);lp.connect(o);o.gain.setValueAtTime(i==3?.25:.08,t);o.gain.exponentialRampToValueAtTime(.001,t+(i==3?.25:.18));s.start(t);s.stop(t+.3)}}
+function tick(){step=(step+1)%16;const t=ac.currentTime+.02;T.forEach((_,i)=>{if(pat[i][step]){play(i,pat[i][step],t);hit[i]=1}});paint()}
+function start(){ac=ac||new AudioContext();nb=nb||noiseBuf();ac.resume();clearInterval(timer);timer=setInterval(tick,60000/+document.getElementById('bpm').value/4)}
+document.getElementById('play').onclick=e=>{if(timer){clearInterval(timer);timer=null;step=-1;paint();e.target.textContent='▶ Play'}else{start();e.target.textContent='■ Stop'}};
+document.getElementById('bpm').oninput=e=>{document.getElementById('bv').textContent=e.target.value;if(timer)start()};
+document.getElementById('clr').onclick=()=>{pat=T.map(()=>Array(16).fill(0));paint()};
+document.getElementById('rnd').onclick=()=>{pat=[[1,0,0,0,1,0,0,0,1,0,0,1,1,0,0,0],Array(16).fill(0).map((_,s)=>s%8==4?1:(Math.random()<.08?1:0)),Array(16).fill(0).map((_,s)=>s%2==0||Math.random()<.2?1:0),
+ Array(16).fill(0).map((_,s)=>s%4==0||Math.random()<.2?1+Math.floor(Math.random()*5):0),Array(16).fill(0).map(()=>Math.random()<.3?1+Math.floor(Math.random()*6):0)];paint()};
+document.getElementById('share').onclick=()=>{const code=pat.map(r=>r.join('')).join('-');location.hash=code;navigator.clipboard&&navigator.clipboard.writeText(location.href);document.getElementById('share').textContent='✅ Copied!';setTimeout(()=>document.getElementById('share').textContent='🔗 Copy beat link',1200)};
+if(location.hash.length>10){const p=location.hash.slice(1).split('-');if(p.length==5)pat=p.map(r=>r.split('').map(Number).concat(Array(16).fill(0)).slice(0,16))}
+// robots
+const cv=document.getElementById('cv'),x=cv.getContext('2d');
+function bot(i,cx,t){const c=T[i].col,h=hit[i],by=170-h*18;
+ x.fillStyle='#0006';x.beginPath();x.ellipse(cx,205,46,8,0,0,7);x.fill();
+ x.fillStyle='#2b2b2b';x.fillRect(cx-44,185,88,18);x.fillStyle='#555';for(let k=0;k<6;k++)x.fillRect(cx-40+k*15+(t*40%15),188,5,12);
+ x.fillStyle=c;x.beginPath();x.roundRect(cx-34,by-60,68,62,12);x.fill();
+ x.fillStyle='#16121f';x.beginPath();x.roundRect(cx-24,by-50,48,28,6);x.fill();
+ x.fillStyle=c;if(h>.5){x.font='bold 16px sans-serif';x.textAlign='center';x.fillText('^ ^',cx,by-30)}else{const bl=(t+i)%3<.1?2:9;x.fillRect(cx-14,by-40,7,bl);x.fillRect(cx+7,by-40,7,bl)}
+ x.strokeStyle='#ddd';x.lineWidth=3;x.beginPath();x.moveTo(cx,by-60);x.lineTo(cx+Math.sin(t*4+i)*6,by-80);x.stroke();x.fillStyle=h>.3?'#fff':c;x.beginPath();x.arc(cx+Math.sin(t*4+i)*6,by-82,5+h*4,0,7);x.fill();
+ // arms + instrument
+ const a=h*1.2;x.strokeStyle=c;x.lineWidth=6;x.beginPath();x.moveTo(cx-34,by-30);x.lineTo(cx-52,by-12-a*20);x.moveTo(cx+34,by-30);x.lineTo(cx+52,by-12-a*20);x.stroke();
+ x.fillStyle='#fff8';x.font='11px sans-serif';x.textAlign='center';x.fillText(T[i].n,cx,225);
+ if(h>.2){x.strokeStyle=c;x.globalAlpha=h;x.lineWidth=2;for(let r=1;r<3;r++){x.beginPath();x.arc(cx,by-30,40+r*14*(1-h),0,7);x.stroke()}x.globalAlpha=1}
+ hit[i]*=.88}
+function draw(){const t=performance.now()/1000;x.clearRect(0,0,720,230);
+ for(let k=0;k<30;k++){x.fillStyle='rgba(255,255,255,'+(.1+.1*Math.sin(t*2+k))+')';x.fillRect((k*97)%720,(k*53)%120,2,2)}
+ T.forEach((_,i)=>bot(i,80+i*140,t));requestAnimationFrame(draw)}
+build();if(location.hash.length<=10)document.getElementById('rnd').onclick();paint();draw();
+</script></body></html>
