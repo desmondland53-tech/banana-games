@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code Crawler</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141821;color:#e8ecf3;font-family:system-ui,Segoe UI,sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh}
+h1{margin:14px 0 2px;font-size:26px;letter-spacing:1px}h1 span{color:#ffb341}
+#sub{opacity:.7;font-size:13px;margin-bottom:10px}
+#wrap{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;padding:0 10px 20px}
+canvas{background:#1e2430;border-radius:12px;box-shadow:0 6px 24px #0008}
+#panel{width:300px;display:flex;flex-direction:column;gap:10px}
+.box{background:#1e2430;border-radius:12px;padding:12px}
+.lbl{font-size:12px;text-transform:uppercase;opacity:.6;margin-bottom:6px}
+.cmds button,.ctl button{border:0;border-radius:8px;padding:8px 10px;margin:3px;font-weight:700;cursor:pointer;color:#141821}
+.cmds button{background:#7fd1ff}.cmds button.j{background:#c49bff}.cmds button.g{background:#7dff9a}
+.ctl button{background:#ffb341}.ctl button.r{background:#ff6b6b}
+#prog{min-height:72px;display:flex;flex-wrap:wrap;gap:4px}
+.chip{background:#2c3446;border-radius:6px;padding:5px 7px;font-size:13px;cursor:pointer;user-select:none}
+.chip.on{background:#ffb341;color:#141821}.chip:hover{outline:1px solid #ff6b6b}
+#msg{min-height:40px;font-size:14px}#lv{font-weight:700}
+.stars{color:#ffd23f;letter-spacing:2px}
+small{opacity:.6}
+</style></head><body>
+<h1>CODE <span>CRAWLER</span></h1>
+<div id="sub">Program the little tread bot to reach the battery. Fewer blocks = more stars.</div>
+<div id="wrap">
+<canvas id="c" width="480" height="480"></canvas>
+<div id="panel">
+ <div class="box"><div id="lv"></div><div id="msg"></div></div>
+ <div class="box"><div class="lbl">Blocks (click to add)</div><div class="cmds">
+  <button data-c="F">↑ Forward</button><button data-c="L">↺ Left</button><button data-c="R">↻ Right</button>
+  <button class="j" data-c="J">⤴ Jump</button><button class="g" data-c="P">⚡ Grab</button><br>
+  <button class="g" data-c="[">Repeat ×3 [</button><button class="g" data-c="]">]</button>
+ </div></div>
+ <div class="box"><div class="lbl">Program <small>(click a block to remove)</small> — <span id="cnt">0</span> blocks</div><div id="prog"></div></div>
+ <div class="box ctl"><button id="run">▶ Run</button><button id="step">⏭ Speed: 1x</button><button class="r" id="clr">Clear</button><button id="prev">◀</button><button id="next">▶ Level</button></div>
+ <div class="box"><small>Jump hops over one gap or crate. Grab picks up a bolt you're standing on (some levels need all bolts first). Keys: arrows add moves, Space = jump, Enter = run, Backspace = undo.</small></div>
+</div></div>
+<script>
+// Map legend: # wall, . floor, ' ' gap, S start (facing right), B battery, b bolt, x crate
+const LEVELS=[
+ {n:"Wake Up",par:2,m:["######","#S..B#","######"]},
+ {n:"Corner",par:5,m:["######","#S..##","###.##","###.B#","######"]},
+ {n:"Mind The Gap",par:3,m:["#######","#S. .B#","#######"]},
+ {n:"Bolt Run",par:5,m:["#######","#S.b..#","#####B#","#######"]},
+ {n:"Loop De Loop",par:6,m:["##########","#S.......#","########B#","##########"]},
+ {n:"Crate Hop",par:6,m:["########","#S.x. .#","######.#","######B#","########"]},
+ {n:"Spiral",par:7,m:["#######","#S....#","####..#","#B....#","#######"]},
+ {n:"Junkyard",par:13,m:["#########","#S.b.x..#","#######.#","#B..b...#","#########"]}
+];
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let li=+(localStorage.ccLevel||0),prog=[],speed=1,running=false,st,best=JSON.parse(localStorage.ccBest||"{}");
+const DX=[1,0,-1,0],DY=[0,1,0,-1];
+function load(){const L=LEVELS[li];st={g:L.m.map(r=>r.split('')),bolts:0,tot:0,dir:0,t:0,anim:null,dead:false,won:false};
+ st.g.forEach((r,y)=>r.forEach((c,x)=>{if(c=='S'){st.x=x;st.y=y;r[x]='.'}if(c=='b')st.tot++}));
+ st.rx=st.x;st.ry=st.y;st.rd=0;st.hop=0;
+ document.getElementById('lv').innerHTML='Level '+(li+1)+'/'+LEVELS.length+': '+L.n+' <span class="stars">'+(best[li]?'★'.repeat(best[li]):'')+'</span>';
+ say(st.tot?'Grab all '+st.tot+' bolt'+(st.tot>1?'s':'')+' first, then hit the battery. Par: '+L.par:'Par: '+L.par+' blocks.');}
+function say(t){document.getElementById('msg').textContent=t}
+function expand(p){const out=[];const st2=[[]];for(const c of p){if(c=='[')st2.push([]);else if(c==']'){if(st2.length>1){const b=st2.pop();for(let i=0;i<3;i++)st2[st2.length-1].push(...b)}}else st2[st2.length-1].push(c)}
+ while(st2.length>1){const b=st2.pop();for(let i=0;i<3;i++)st2[st2.length-1].push(...b)}return st2[0]}
+function cell(x,y){return (st.g[y]||[])[x]||'#'}
+function renderProg(hi){const el=document.getElementById('prog');el.innerHTML='';const N={F:'↑',L:'↺',R:'↻',J:'⤴',P:'⚡','[':'×3 [',']':']'};
+ prog.forEach((c,i)=>{const d=document.createElement('span');d.className='chip';d.textContent=N[c];d.onclick=()=>{if(!running){prog.splice(i,1);renderProg()}};el.appendChild(d)});
+ document.getElementById('cnt').textContent=prog.length}
+function add(c){if(running)return;if(prog.length>=30){say('Max 30 blocks, chill.');return}prog.push(c);renderProg()}
+document.querySelectorAll('.cmds button').forEach(b=>b.onclick=()=>add(b.dataset.c));
+document.getElementById('clr').onclick=()=>{if(!running){prog=[];renderProg();load()}};
+document.getElementById('step').onclick=e=>{speed=speed==1?2:speed==2?4:1;e.target.textContent='⏭ Speed: '+speed+'x'};
+document.getElementById('prev').onclick=()=>{if(!running&&li>0){li--;prog=[];renderProg();load()}};
+document.getElementById('next').onclick=()=>{if(!running&&li<LEVELS.length-1&&(best[li]||li<+(localStorage.ccMax||0))){li++;prog=[];renderProg();load()}else if(!running)say('Beat this one first!')};
+addEventListener('keydown',e=>{const k={ArrowUp:'F',ArrowLeft:'L',ArrowRight:'R',' ':'J'}[e.key];if(k){add(k);e.preventDefault()}
+ if(e.key=='Enter')run();if(e.key=='Backspace'&&!running){prog.pop();renderProg()}});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms/speed));
+async function tween(nx,ny,nd,hop){const sx=st.rx,sy=st.ry,sd=st.rd,T=hop?420:300;const t0=performance.now();
+ return new Promise(res=>{function f(){let k=Math.min(1,(performance.now()-t0)/(T/speed));st.rx=sx+(nx-sx)*k;st.ry=sy+(ny-sy)*k;st.rd=sd+(nd-sd)*k;st.hop=hop?Math.sin(k*Math.PI)*0.5:0;if(k<1)requestAnimationFrame(f);else res()}f()})}
+async function run(){if(running)return;load();if(!prog.length){say('Add some blocks first!');return}
+ running=true;const ops=expand(prog);let fail=null;
+ for(const op of ops){
+  if(op=='L'||op=='R'){const nd=st.dir+(op=='L'?-1:1);await tween(st.x,st.y,nd);st.dir=((nd%4)+4)%4;st.rd=st.dir;continue}
+  if(op=='P'){if(cell(st.x,st.y)=='b'){st.g[st.y][st.x]='.';st.bolts++;sparks(st.x,st.y);await sleep(250)}else{fail='Grabbed at thin air. Nothing here.';break}continue}
+  const d=st.dir,step=op=='J'?2:1;const nx=st.x+DX[d]*step,ny=st.y+DY[d]*step;
+  if(op=='J'){const mid=cell(st.x+DX[d],st.y+DY[d]);if(mid=='#'){await bump();fail='Bonk. Can\'t jump over a wall.';break}}
+  const t=cell(nx,ny);
+  if(t=='#'||t=='x'){await bump();fail=t=='x'?'Bonked a crate. Try jumping it.':'Bonk! Wall.';break}
+  await tween(nx,ny,st.rd,op=='J');st.x=nx;st.y=ny;st.hop=0;
+  if(t==' '){await fall();fail='Fell in a gap. RIP little guy.';break}
+ }
+ if(!fail){if(cell(st.x,st.y)=='B'&&st.bolts==st.tot){st.won=true;const L=LEVELS[li],n=prog.length,s=n<=L.par?3:n<=L.par+2?2:1;
+   best[li]=Math.max(best[li]||0,s);localStorage.ccBest=JSON.stringify(best);localStorage.ccMax=Math.max(+(localStorage.ccMax||0),li+1);
+   say((s==3?'PERFECT! ':'Charged up! ')+'★'.repeat(s)+' ('+n+' blocks, par '+L.par+')'+(li<LEVELS.length-1?' — hit ▶ Level.':' — you beat every level, nerd. 🔋'));
+   document.getElementById('lv').querySelector('.stars').textContent='★'.repeat(best[li]);localStorage.ccLevel=Math.min(li+1,LEVELS.length-1)}
+  else if(cell(st.x,st.y)=='B')say('Battery\'s locked — grab all the bolts first.');else say('Program ended… but no battery. Bot is confused.')}
+ else{st.dead=true;say(fail)}
+ running=false}
+async function bump(){const ox=st.rx,oy=st.ry;st.rx+=DX[st.dir]*.25;st.ry+=DY[st.dir]*.25;await sleep(120);st.rx=ox;st.ry=oy;await sleep(200)}
+async function fall(){for(let i=0;i<12;i++){st.shrink=1-i/12;await sleep(30)}st.shrink=0}
+let parts=[];function sparks(x,y){for(let i=0;i<14;i++)parts.push({x:x+.5,y:y+.5,vx:(Math.random()-.5)*.08,vy:(Math.random()-.5)*.08,l:30})}
+function draw(){const g=st.g,H=g.length,W=Math.max(...g.map(r=>r.length)),S=Math.floor(Math.min(460/W,460/H)),ox=(480-W*S)/2,oy=(480-H*S)/2,t=performance.now()/1000;
+ ctx.clearRect(0,0,480,480);
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const c=cell(x,y),X=ox+x*S,Y=oy+y*S;
+  if(c=='#'){ctx.fillStyle='#3a4256';ctx.fillRect(X,Y,S,S);ctx.fillStyle='#4a546c';ctx.fillRect(X+2,Y+2,S-4,S/3)}
+  else if(c==' '){ctx.fillStyle='#07090d';ctx.fillRect(X,Y,S,S);ctx.strokeStyle='#ff6b6b55';ctx.setLineDash([4,4]);ctx.strokeRect(X+3,Y+3,S-6,S-6);ctx.setLineDash([])}
+  else{ctx.fillStyle=(x+y)%2?'#2a3242':'#262d3c';ctx.fillRect(X,Y,S,S);
+   if(c=='x'){ctx.fillStyle='#b07a3c';ctx.fillRect(X+S*.15,Y+S*.15,S*.7,S*.7);ctx.strokeStyle='#6d4820';ctx.lineWidth=3;ctx.strokeRect(X+S*.15,Y+S*.15,S*.7,S*.7);ctx.beginPath();ctx.moveTo(X+S*.15,Y+S*.15);ctx.lineTo(X+S*.85,Y+S*.85);ctx.moveTo(X+S*.85,Y+S*.15);ctx.lineTo(X+S*.15,Y+S*.85);ctx.stroke();ctx.lineWidth=1}
+   if(c=='b'){ctx.save();ctx.translate(X+S/2,Y+S/2+Math.sin(t*3+x)*3);ctx.rotate(t);ctx.fillStyle='#c9d2e0';ctx.beginPath();for(let i=0;i<6;i++){const a=i*Math.PI/3;ctx.lineTo(Math.cos(a)*S*.2,Math.sin(a)*S*.2)}ctx.fill();ctx.fillStyle='#262d3c';ctx.beginPath();ctx.arc(0,0,S*.08,0,7);ctx.fill();ctx.restore()}
+   if(c=='B'){const on=st.bolts==st.tot,gl=.5+.5*Math.sin(t*4);ctx.fillStyle=on?'rgba(125,255,154,'+(.15+.2*gl)+')':'#0000';ctx.fillRect(X,Y,S,S);
+    ctx.fillStyle=on?'#7dff9a':'#5c6b5f';ctx.fillRect(X+S*.32,Y+S*.22,S*.36,S*.6);ctx.fillRect(X+S*.42,Y+S*.14,S*.16,S*.1);ctx.fillStyle='#141821';ctx.font='bold '+(S*.35)+'px sans-serif';ctx.textAlign='center';ctx.fillText(on?'⚡':'🔒',X+S/2,Y+S*.66)}}}
+ // robot
+ const sc=(st.shrink===undefined||st.shrink===0&&!st.dead)?1:st.shrink;if(sc>0){
+ const X=ox+(st.rx+.5)*S,Y=oy+(st.ry+.5)*S-st.hop*S;ctx.save();ctx.translate(X,Y);ctx.scale(sc*(1+st.hop*.3),sc*(1+st.hop*.3));ctx.rotate(st.rd*Math.PI/2);
+ ctx.fillStyle='#000a';ctx.beginPath();ctx.ellipse(0,st.hop*S*.6+3,S*.34,S*.3,0,0,7);ctx.fill();
+ ctx.fillStyle='#2b2b2b';ctx.fillRect(-S*.34,-S*.38,S*.68,S*.14);ctx.fillRect(-S*.34,S*.24,S*.68,S*.14);
+ ctx.fillStyle='#555';for(let i=0;i<5;i++){ctx.fillRect(-S*.32+i*S*.14+((st.rx+st.ry)*S*.5%(S*.14)),-S*.37,S*.04,S*.12);ctx.fillRect(-S*.32+i*S*.14+((st.rx+st.ry)*S*.5%(S*.14)),S*.25,S*.04,S*.12)}
+ ctx.fillStyle=st.won?'#7dff9a':'#ffb341';ctx.beginPath();ctx.roundRect(-S*.27,-S*.25,S*.54,S*.5,S*.1);ctx.fill();
+ ctx.fillStyle='#141821';ctx.beginPath();ctx.roundRect(S*.02,-S*.18,S*.2,S*.36,S*.05);ctx.fill();
+ ctx.fillStyle=st.dead?'#ff6b6b':'#7fd1ff';const blink=(t%3)<.12?.2:1;
+ if(st.won){ctx.font='bold '+S*.12+'px sans-serif';ctx.fillText('^',S*.07,-S*.03);ctx.fillText('^',S*.07,S*.11)}else{ctx.fillRect(S*.1,-S*.12,S*.06,S*.07*blink);ctx.fillRect(S*.1,S*.05,S*.06,S*.07*blink)}
+ ctx.strokeStyle='#ddd';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-S*.12,0);ctx.lineTo(-S*.22,0);ctx.stroke();ctx.fillStyle='#ff6b6b';ctx.beginPath();ctx.arc(-S*.24,0,S*.04+Math.sin(t*6)*1,0,7);ctx.fill();
+ ctx.restore()}
+ parts=parts.filter(p=>p.l-->0);ctx.fillStyle='#ffd23f';parts.forEach(p=>{p.x+=p.vx;p.y+=p.vy;ctx.fillRect(ox+p.x*S-2,oy+p.y*S-2,4,4)});
+ requestAnimationFrame(draw)}
+load();renderProg();draw();
+</script></body></html>
